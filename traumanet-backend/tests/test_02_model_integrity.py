@@ -138,6 +138,35 @@ def test_document_accepts_all_four_clinical_profiles(
         assert stored["perfil"]["tipo"] == tipo
 
 
+def test_document_autofills_synthetic_id_and_coordinates_when_omitted(
+    container: ServiceContainer,
+    cleanup_registry: list[str],
+) -> None:
+    import re
+    from app.schemas.frap import FRAPCreate
+
+    payload = make_frap_payload(
+        tipo_incidente="politrauma",
+        municipio="San Cristóbal de Las Casas",
+    )
+    payload["paciente_sintetico"].pop("id_sintetico")
+    payload["ubicacion_escena"].pop("latitud")
+    payload["ubicacion_escena"].pop("longitud")
+
+    model = FRAPCreate.model_validate(payload)
+    assert re.match(r"^SYN-[0-9A-Z]{6,12}$", model.paciente_sintetico.id_sintetico)
+    assert model.ubicacion_escena.latitud == 16.737
+    assert model.ubicacion_escena.longitud == -92.6376
+
+    frap_id = container.document_repo.insert_frap(model.to_mongo_document())
+    cleanup_registry.append(frap_id)
+    stored = container.document_repo.get_frap_by_id(frap_id)
+    assert stored is not None
+    assert stored["paciente_sintetico"]["id_sintetico"] == model.paciente_sintetico.id_sintetico
+    assert stored["ubicacion_escena"]["latitud"] == 16.737
+    assert stored["ubicacion_escena"]["longitud"] == -92.6376
+
+
 def test_graph_connectivity_and_road_block_rerouting(
     client: TestClient,
     container: ServiceContainer,

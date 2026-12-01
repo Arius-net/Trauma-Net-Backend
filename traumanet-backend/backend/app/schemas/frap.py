@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import secrets
+import unicodedata
 from typing import Annotated, Literal, Union
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 TipoIncidente = Literal[
     "politrauma",
@@ -29,22 +31,86 @@ def _ensure_utc(dt: datetime) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
+def _generate_synthetic_id() -> str:
+    """Genera un identificador sintético compatible con ^SYN-[0-9A-Z]{6,12}$."""
+    return f"SYN-{secrets.token_hex(4).upper()}"
+
+
+def _normalize_municipio(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).lower().strip()
+
+
+COORDENADAS_CORREDOR: dict[str, tuple[float, float]] = {
+    "tuxtla gutierrez": (16.7530, -93.1150),
+    "chiapa de corzo": (16.7069, -93.0150),
+    "berriozabal": (16.8000, -93.2730),
+    "ocozocoautla": (16.7620, -93.3740),
+    "san cristobal de las casas": (16.7370, -92.6376),
+    "teopisca": (16.5400, -92.4730),
+    "oxchuc": (16.7860, -92.3430),
+    "comitan de dominguez": (16.2510, -92.1340),
+    "las margaritas": (16.3140, -91.9810),
+    "la trinitaria": (16.1180, -92.0490),
+}
+
+
+def resolve_municipio_coords(municipio: str) -> tuple[float, float]:
+    """Devuelve coordenadas de referencia (lat, lon) del corredor a partir del municipio."""
+    norm = _normalize_municipio(municipio)
+    for clave, coords in COORDENADAS_CORREDOR.items():
+        if clave in norm or norm in clave:
+            return coords
+    if "comitan" in norm:
+        return (16.2510, -92.1340)
+    if "cristobal" in norm or "teopisca" in norm or "oxchuc" in norm:
+        return (16.7370, -92.6376)
+    return (16.7530, -93.1150)
+
+
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
 class PacienteSintetico(StrictModel):
-    id_sintetico: str = Field(..., pattern=r"^SYN-[0-9A-Z]{6,12}$")
+    id_sintetico: str = Field(
+        default_factory=_generate_synthetic_id,
+        pattern=r"^SYN-[0-9A-Z]{6,12}$",
+    )
     sexo: Literal["F", "M", "indeterminado"]
     grupo_edad: Literal["pediatrico", "adulto", "adulto_mayor"]
+
+    @field_validator("id_sintetico", mode="before")
+    @classmethod
+    def _default_if_empty(cls, value: object) -> object:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return _generate_synthetic_id()
+        return value
 
 
 class UbicacionEscena(StrictModel):
     municipio: str = Field(..., min_length=2, max_length=80)
-    latitud: float = Field(..., ge=-90, le=90)
-    longitud: float = Field(..., ge=-180, le=180)
+    latitud: float | None = Field(default=None, ge=-90, le=90)
+    longitud: float | None = Field(default=None, ge=-180, le=180)
     tramo_id: str | None = Field(default=None, max_length=40)
     referencia: str | None = Field(default=None, max_length=200)
+
+    @field_validator("latitud", "longitud", mode="before")
+    @classmethod
+    def _empty_coord_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @model_validator(mode="after")
+    def _autofill_coordinates(self) -> "UbicacionEscena":
+        if self.latitud is None or self.longitud is None:
+            default_lat, default_lon = resolve_municipio_coords(self.municipio)
+            if self.latitud is None:
+                self.latitud = default_lat
+            if self.longitud is None:
+                self.longitud = default_lon
+        return self
 
 
 class Triage(StrictModel):

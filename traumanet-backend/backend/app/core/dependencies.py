@@ -5,6 +5,7 @@ from fastapi import Request
 
 from app.core.config import Settings, load_settings
 from app.core.database import DatabaseClients
+from app.core.events import EventBus
 from app.repositories.document.document_repo import DocumentRepository
 from app.repositories.graph.graph_repo import GraphRepository
 from app.repositories.relational.relational_repo import RelationalRepository
@@ -19,6 +20,7 @@ class ServiceContainer:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or load_settings()
         self.clients = DatabaseClients(self.settings)
+        self.event_bus = EventBus()
         self.relational_repo = RelationalRepository(self.clients)
         self.document_repo = DocumentRepository(self.clients)
         self.graph_repo = GraphRepository(self.clients)
@@ -32,13 +34,18 @@ class ServiceContainer:
             relational_repo=self.relational_repo,
             document_repo=self.document_repo,
             graph_repo=self.graph_repo,
+            event_bus=self.event_bus,
         )
         self.network_service = NetworkService(
             settings=self.settings,
             relational_repo=self.relational_repo,
             graph_repo=self.graph_repo,
+            event_bus=self.event_bus,
         )
-        self.capacity_service = CapacityService(relational_repo=self.relational_repo)
+        self.capacity_service = CapacityService(
+            relational_repo=self.relational_repo,
+            event_bus=self.event_bus,
+        )
         self.expediente_service = ExpedienteService(
             document_repo=self.document_repo,
             relational_repo=self.relational_repo,

@@ -78,6 +78,8 @@ class RelationalRepository:
     def get_all_resources_by_hospital(self) -> dict[int, list[dict[str, Any]]]:
         try:
             with self._clients.pg_connection() as conn:
+                self._expire_overdue_in_conn(conn)
+                conn.commit()
                 cur = conn.cursor()
                 cur.execute(
                     """SELECT recurso_id, hospital_id, tipo_recurso, total, ocupados, reservados,
@@ -535,6 +537,7 @@ class RelationalRepository:
                     return {
                         "reserva_id": str(reserva_id),
                         "traslado_id": str(traslado_id),
+                        "hospital_id": int(reserva_hospital_id),
                         "estado_reserva": "confirmada",
                         "estado_traslado": "confirmado",
                         "cerrada_en": None,
@@ -554,6 +557,8 @@ class RelationalRepository:
     def get_traslado_by_frap_id(self, frap_id: str) -> dict[str, Any] | None:
         try:
             with self._clients.pg_connection() as conn:
+                self._expire_overdue_in_conn(conn)
+                conn.commit()
                 cur = conn.cursor()
                 cur.execute(
                     """SELECT t.traslado_id, t.hospital_destino_id, h.nombre, t.ambulancia_id,

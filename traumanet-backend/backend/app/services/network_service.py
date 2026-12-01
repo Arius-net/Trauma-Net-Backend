@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.core.config import Settings
+from app.core.events import EventBus
 from app.core.exceptions import NotFoundError
 from app.repositories.graph.graph_repo import GraphRepository
 from app.repositories.relational.relational_repo import RelationalRepository
@@ -23,10 +24,12 @@ class NetworkService:
         settings: Settings,
         relational_repo: RelationalRepository,
         graph_repo: GraphRepository,
+        event_bus: EventBus | None = None,
     ) -> None:
         self._settings = settings
         self._relational = relational_repo
         self._graph = graph_repo
+        self._event_bus = event_bus
 
     def get_network_overview(self) -> NetworkOverviewResponse:
         hospitals_pg = self._relational.get_hospitals_map()
@@ -129,6 +132,15 @@ class NetworkService:
         updated = self._graph.update_tramo_estado(tramo_id=tramo_id, estado_via=estado_via)
         if updated == 0:
             raise NotFoundError(f"No se encontraron aristas para el tramo '{tramo_id}'.")
+        if self._event_bus is not None:
+            self._event_bus.publish(
+                "tramo.updated",
+                {
+                    "tramo_id": tramo_id,
+                    "estado_via": estado_via,
+                    "aristas_actualizadas": updated,
+                },
+            )
         return TramoUpdateResponse(
             tramo_id=tramo_id,
             estado_via=estado_via,  # type: ignore[arg-type]

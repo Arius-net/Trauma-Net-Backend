@@ -12,6 +12,7 @@ from typing import Any
 
 from app.core.auth import ActorContext
 from app.core.config import Settings
+from app.core.events import EventBus
 from app.core.exceptions import (
     DocumentUnavailableError,
     GraphUnavailableError,
@@ -105,11 +106,17 @@ class DispatchService:
         relational_repo: RelationalRepository,
         document_repo: DocumentRepository,
         graph_repo: GraphRepository,
+        event_bus: EventBus | None = None,
     ) -> None:
         self._settings = settings
         self._relational = relational_repo
         self._document = document_repo
         self._graph = graph_repo
+        self._event_bus = event_bus
+
+    def _emit(self, event_type: str, data: dict[str, Any]) -> None:
+        if self._event_bus is not None:
+            self._event_bus.publish(event_type, data)
 
     def _safe_mark_sin_asignacion(self, frap_id: str, motivo: str) -> None:
         try:
@@ -125,6 +132,13 @@ class DispatchService:
                 motivo,
                 exc,
             )
+        self._emit(
+            "dispatch.unassigned",
+            {
+                "frap_id": frap_id,
+                "motivo_sin_asignacion": motivo,
+            },
+        )
 
     def evaluate_and_assign(
         self,
@@ -451,6 +465,17 @@ class DispatchService:
             raise PartialWriteError(str(exc), payload.model_dump(mode="json"), status_code=503) from exc
 
         # 8) Respuesta unificada de la Decisión 1
+        self._emit(
+            "dispatch.assigned",
+            {
+                "frap_id": frap_id,
+                "hospital_id": assigned_candidate.hospital_id,
+                "traslado_id": reserva_result["traslado_id"],
+                "reserva_id": reserva_result["reserva_id"],
+                "tipo_recurso": recurso_critico,
+                "protocolo_codigo": frap_req.protocolo_codigo,
+            },
+        )
         assigned_vintage = reserva_result["data_vintage"]
         assigned_vintage_sec = max(0, int((now_utc - assigned_vintage).total_seconds()))
         return DispatchEvaluateResponse(

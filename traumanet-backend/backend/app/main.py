@@ -18,7 +18,7 @@ from app.core.exceptions import (
     PartialWriteError,
     RelationalUnavailableError,
 )
-from app.routers import auth, capacity, dispatch, expedientes, health, network
+from app.routers import auth, capacity, dispatch, events, expedientes, health, network
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -85,6 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(network.router, prefix=prefix)
     app.include_router(capacity.router, prefix=prefix)
     app.include_router(expedientes.router, prefix=prefix)
+    app.include_router(events.router, prefix=prefix)
 
     return app
 

@@ -9,7 +9,7 @@ from neo4j import Driver, GraphDatabase
 from pymongo import MongoClient
 from pymongo.database import Database
 
-from app.core.config import Settings
+from app.core.config import Settings, build_pg_ssl_context
 
 
 class DatabaseClients:
@@ -22,15 +22,22 @@ class DatabaseClients:
 
     def connect(self) -> None:
         if self._mongo_client is None:
-            self._mongo_client = MongoClient(
-                host=self.settings.mongo_host,
-                port=self.settings.mongo_port,
-                username=self.settings.mongo_user,
-                password=self.settings.mongo_password,
-                authSource="admin",
-                tz_aware=True,
-                serverSelectionTimeoutMS=5000,
-            )
+            if self.settings.mongo_uri:
+                self._mongo_client = MongoClient(
+                    self.settings.mongo_uri,
+                    tz_aware=True,
+                    serverSelectionTimeoutMS=5000,
+                )
+            else:
+                self._mongo_client = MongoClient(
+                    host=self.settings.mongo_host,
+                    port=self.settings.mongo_port,
+                    username=self.settings.mongo_user,
+                    password=self.settings.mongo_password,
+                    authSource="admin",
+                    tz_aware=True,
+                    serverSelectionTimeoutMS=5000,
+                )
         if self._neo4j_driver is None:
             self._neo4j_driver = GraphDatabase.driver(
                 self.settings.neo4j_uri,
@@ -48,14 +55,18 @@ class DatabaseClients:
     @contextmanager
     def pg_connection(self) -> Iterator[pg.Connection]:
         """Abre una conexión dedicada a PostgreSQL (segura para concurrencia entre hilos)."""
-        conn = pg.connect(
-            host=self.settings.postgres_host,
-            port=self.settings.postgres_port,
-            database=self.settings.postgres_db,
-            user=self.settings.postgres_user,
-            password=self.settings.postgres_password,
-            timeout=10,
-        )
+        ssl_context = build_pg_ssl_context(self.settings.postgres_sslmode)
+        conn_kwargs: dict = {
+            "host": self.settings.postgres_host,
+            "port": self.settings.postgres_port,
+            "database": self.settings.postgres_db,
+            "user": self.settings.postgres_user,
+            "password": self.settings.postgres_password,
+            "timeout": 10,
+        }
+        if ssl_context is not None:
+            conn_kwargs["ssl_context"] = ssl_context
+        conn = pg.connect(**conn_kwargs)
         try:
             yield conn
         finally:

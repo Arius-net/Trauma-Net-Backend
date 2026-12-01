@@ -1,7 +1,7 @@
 """Restaura las tres bases de datos (PostgreSQL, MongoDB, Neo4j) al estado semilla sintético limpio.
 
 Uso:
-  .venv\\Scripts\\python 08_APPLICATION/database/reset_seed.py
+  .venv\\Scripts\\python database/reset_seed.py
 """
 import subprocess
 import sys

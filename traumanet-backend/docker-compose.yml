@@ -1,7 +1,8 @@
-# TraumaNet · infraestructura de las tres bases (Etapa B, D-0003).
-# Uso:  copy .env.example .env  (editar secretos)  →  docker compose up -d --wait
-# Reinicio desde cero:  docker compose down -v
-# Los puertos se publican solo en 127.0.0.1. Sin credenciales en este archivo.
+# TraumaNet · infraestructura de las tres bases (Etapa B, D-0003) + servicio opcional API.
+# Solo bases (desarrollo local):  docker compose up -d --wait
+# Stack completo (bases + API):   docker compose --profile full up -d --build --wait
+# Reinicio desde cero:            docker compose down -v
+# Los puertos se publican por defecto en 127.0.0.1. Sin credenciales en este archivo.
 
 name: traumanet
 
@@ -63,6 +64,40 @@ services:
       retries: 20
       start_period: 30s
     mem_limit: 1g
+
+  api:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      MONGO_HOST: mongo
+      MONGO_PORT: 27017
+      NEO4J_HOST: neo4j
+      NEO4J_BOLT_PORT: 7687
+      PORT: ${API_PORT:-8000}
+    ports:
+      - "${API_BIND_HOST:-127.0.0.1}:${API_PORT:-8000}:${API_PORT:-8000}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+    command: >
+      sh -c "python database/bootstrap_all.py && exec uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $${PORT:-8000}"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '8000') + '/api/v1/health', timeout=5)\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
 
 volumes:
   pg_data:

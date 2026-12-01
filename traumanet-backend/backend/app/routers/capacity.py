@@ -65,10 +65,10 @@ def update_hospital_capacity(
 )
 def confirm_reservation(
     reserva_id: str,
-    _actor: ActorContext = Depends(require_roles("JEFE_URGENCIAS", "CRUM")),
+    actor: ActorContext = Depends(require_roles("JEFE_URGENCIAS", "CRUM")),
     service: CapacityService = Depends(get_capacity_service),
 ) -> ReservaActionResponse:
-    return service.confirm_reservation(reserva_id)
+    return service.confirm_reservation(reserva_id=reserva_id, actor=actor)
 
 
 @router.post(

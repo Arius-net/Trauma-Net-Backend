@@ -10,9 +10,9 @@ API modular en capas que coordina **PostgreSQL 16.6** (`pg8000`), **MongoDB 7.0.
 
 ## Arranque local
 ```powershell
-.venv\Scripts\pip install -r 08_APPLICATION/backend/requirements.txt
-.venv\Scripts\python 08_APPLICATION/database/relational/apply_auth_migration.py   # solo si el volumen PG ya existía
-.venv\Scripts\uvicorn app.main:app --app-dir 08_APPLICATION/backend --host 127.0.0.1 --port 8000 --reload
+.venv\Scripts\pip install -r backend/requirements.txt
+.venv\Scripts\python database/relational/apply_auth_migration.py   # solo si el volumen PG ya existía
+.venv\Scripts\uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload
 ```
 
 ## Endpoints principales (`/api/v1`)

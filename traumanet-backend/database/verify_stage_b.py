@@ -1,5 +1,5 @@
 """Verificación de la Etapa B: arranque, poblado, integridad y consistencia entre bases.
-Uso:  python 08_APPLICATION/database/verify_stage_b.py   (requiere haber cargado las tres bases)
+Uso:  python database/verify_stage_b.py   (requiere haber cargado las tres bases)
 """
 import sys
 from pathlib import Path

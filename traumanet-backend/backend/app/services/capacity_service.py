@@ -62,8 +62,16 @@ class CapacityService:
         )
         return RecursoResumen(**updated)
 
-    def confirm_reservation(self, reserva_id: str) -> ReservaActionResponse:
-        res = self._relational.confirm_reservation(reserva_id)
+    def confirm_reservation(
+        self, reserva_id: str, actor: ActorContext
+    ) -> ReservaActionResponse:
+        expected_hospital_id = (
+            actor.hospital_id if actor.role == "JEFE_URGENCIAS" else None
+        )
+        res = self._relational.confirm_reservation(
+            reserva_id,
+            expected_hospital_id=expected_hospital_id,
+        )
         return ReservaActionResponse(**res)
 
     def expire_overdue(self) -> ExpireReservationsResponse:

@@ -481,24 +481,39 @@ class RelationalRepository:
         except Exception as exc:
             raise RelationalUnavailableError(f"PostgreSQL no disponible al actualizar capacidad: {exc}") from exc
 
-    def confirm_reservation(self, reserva_id: str) -> dict[str, Any]:
+    def confirm_reservation(
+        self,
+        reserva_id: str,
+        *,
+        expected_hospital_id: int | None = None,
+    ) -> dict[str, Any]:
         """Regla R3 (D01): el Jefe de Urgencias confirma la reserva (deja de expirar por TTL)."""
         try:
             with self._clients.pg_connection() as conn:
                 cur = conn.cursor()
                 try:
                     cur.execute(
-                        """SELECT reserva_id, traslado_id, estado
-                           FROM reservas_recurso
-                           WHERE reserva_id = %s
-                           FOR UPDATE""",
+                        """SELECT r.reserva_id, r.traslado_id, r.estado, rh.hospital_id
+                           FROM reservas_recurso r
+                           JOIN recursos_hospitalarios rh ON rh.recurso_id = r.recurso_id
+                           WHERE r.reserva_id = %s
+                           FOR UPDATE OF r""",
                         (reserva_id,),
                     )
                     row = cur.fetchone()
                     if row is None:
                         conn.rollback()
                         raise NotFoundError(f"Reserva '{reserva_id}' no encontrada.")
-                    _, traslado_id, estado_actual = row
+                    _, traslado_id, estado_actual, reserva_hospital_id = row
+                    if (
+                        expected_hospital_id is not None
+                        and int(reserva_hospital_id) != expected_hospital_id
+                    ):
+                        conn.rollback()
+                        raise CapacityConflictError(
+                            f"El Jefe de Urgencias del hospital {expected_hospital_id} no puede confirmar "
+                            f"reservas del hospital {int(reserva_hospital_id)}."
+                        )
                     if estado_actual not in ("activa", "confirmada"):
                         conn.rollback()
                         raise CapacityConflictError(

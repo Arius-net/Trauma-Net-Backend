@@ -7,10 +7,9 @@ Motores (D-0003): PostgreSQL 16.6 · MongoDB 7.0.15 · Neo4j 5.26.0 Community. D
 copy .env.example .env            # editar los tres *_PASSWORD (Neo4j: mínimo 8 caracteres)
 docker compose down -v            # solo si se quiere reiniciar de cero
 docker compose up -d --wait       # PostgreSQL carga relational/*.sql automáticamente (volumen vacío)
-python -m venv .venv ; .venv\Scripts\pip install -r 08_APPLICATION/database/requirements.txt
-.venv\Scripts\python 08_APPLICATION/database/document/init_fraps.py
-.venv\Scripts\python 08_APPLICATION/database/graph/init_graph.py     # lee hospitales de PostgreSQL
-.venv\Scripts\python 08_APPLICATION/database/verify_stage_b.py
+python -m venv .venv ; .venv\Scripts\pip install -r database/requirements.txt
+.venv\Scripts\python database/bootstrap_all.py       # inicializa solo lo faltante (idempotente)
+.venv\Scripts\python database/verify_stage_b.py
 ```
 
 | Carpeta | Contenido |

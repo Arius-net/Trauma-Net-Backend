@@ -113,3 +113,48 @@ def test_complementary_network_cascade_and_capacity_endpoints(
     )
     assert cap_resp.status_code == 200
     assert cap_resp.json()["hospital_id"] == 5
+
+
+def test_jefe_urgencias_cannot_confirm_other_hospital_reservation(
+    client: TestClient,
+    cleanup_registry: list[str],
+    auth_headers: dict[str, dict[str, str]],
+) -> None:
+    payload = {
+        "frap": make_frap_payload(
+            tipo_incidente="politrauma",
+            municipio="Tuxtla Gutiérrez",
+            lat=16.753,
+            lon=-93.115,
+            syn_id="SYN-CONF01",
+            ambulancia_id=None,
+        ),
+        "preferred_hospital_id": 1,
+        "strict_preferred_hospital": True,
+    }
+    resp = client.post(
+        "/api/v1/dispatch/evaluate-and-assign",
+        headers=auth_headers["CRUM"],
+        json=payload,
+    )
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    cleanup_registry.append(body["frap_id"])
+    reserva_id = body["reserva"]["reserva_id"]
+    assert body["hospital_asignado"]["hospital_id"] == 1
+
+    # JEFE_URGENCIAS del hospital 5 no puede confirmar una reserva del hospital 1 -> 409
+    r_forbidden = client.post(
+        f"/api/v1/reservas/{reserva_id}/confirm",
+        headers=auth_headers["JEFE_H5"],
+    )
+    assert r_forbidden.status_code == 409
+
+    # El jefe del propio hospital 1 sí puede confirmarla -> 200
+    r_ok = client.post(
+        f"/api/v1/reservas/{reserva_id}/confirm",
+        headers=auth_headers["JEFE_H1"],
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["estado_reserva"] == "confirmada"
+    assert r_ok.json()["estado_traslado"] == "confirmado"
